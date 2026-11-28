@@ -1,29 +1,81 @@
-# Cài DEVYN GO bằng giao diện
+# Bắt đầu lại với DEVYN GO
 
-Tải **Cai-DEVYN-GO.exe** và mở tệp trên PC Windows 10 hoặc 11 bản 64-bit. Hai lựa chọn đều cài bản thử nghiệm với dữ liệu riêng.
+Mở bộ cài trên **PC Windows 10/11 64-bit có Internet**. Nếu muốn treo 24/7 và tắt PC, chọn **Cài lên VPS Ubuntu**. Nếu chạy trên Windows, PC đó cần bật và tránh Sleep. Chọn **một máy** làm nơi chạy backend, worker và Tunnel cho cùng một địa chỉ web. [Tải Cai-DEVYN-GO.exe](https://github.com/reapertalkative1-create/spam-golang/releases/download/devyn-go-preview-4c32232/Cai-DEVYN-GO.exe)
 
-## Chạy trên PC của bạn
+## 1. Tắt bản đang chạy
 
-1. Chọn **Cài trên máy Windows này**. Lần đầu bộ cài tải các thành phần cần thiết. Nếu Windows hiện hộp thoại Microsoft Visual C++ Runtime, kiểm tra nhà phát hành Microsoft rồi xác nhận.
-2. Đặt mật khẩu dashboard ít nhất 12 ký tự, nhập lại và bấm **Cài đặt**. Có thể để trống phần Cloudflare khi chỉ dùng trên máy này.
-3. Dashboard tự mở. Đăng nhập bằng **admin** và mật khẩu vừa đặt. Lần sau mở biểu tượng **DEVYN GO** trên Desktop. Đóng cửa sổ điều khiển thì backend vẫn chạy. Máy cần bật và tránh Sleep. Sau khi khởi động lại máy, đăng nhập Windows để chương trình chạy nền trở lại.
+Nếu đây là lần đầu dùng DEVYN trên máy, chuyển thẳng đến bước 2. Nếu dashboard cũ còn mở được, vào **Cụm làm việc**, bấm **Dừng** ở các cụm đang chạy và chờ công việc đang xử lý kết thúc.
 
-**Nếu lần trước dừng ở bước “cài thư viện API và worker”**, đóng cửa sổ cài cũ rồi mở file EXE mới bằng cùng tài khoản Windows. Bộ cài mới đã chứa các thư viện này và giải nén vào thư mục riêng. Giữ mật khẩu dashboard đã nhập lần đầu. Bạn có thể bỏ chọn **Dùng cả trên điện thoại qua Cloudflare** để thử mở dashboard trên PC trước. Nếu vẫn gặp lỗi, bấm **Sao chép lỗi** để lấy tên bước bị dừng.
+**Trên Windows**
 
-## Chạy trên VPS
+1. Mở biểu tượng **DEVYN GO** trên Desktop. Với bản cũ có tên **DEVYN**, mở bảng điều khiển mang tên đó.
+2. Bỏ chọn **Tự chạy khi đăng nhập Windows**, đợi nút hoạt động trở lại, rồi bấm **Dừng backend**. Chờ dòng **Backend đã dừng**. Nút **×** chỉ đóng bảng điều khiển.
+3. Nếu trước đây có cửa sổ CMD ghi *Ctrl+C để dừng API, worker và Tunnel*, chọn cửa sổ đó, nhấn **Ctrl+C** rồi chờ dừng xong.
+4. Nếu từng tự cài **cloudflared** thành dịch vụ Windows riêng cho DEVYN, nhấn **Windows + R**, nhập `services.msc`, mở dịch vụ **Cloudflared**, chọn **Stop** và đổi **Startup type** thành **Manual**. Chỉ làm bước này nếu đã xác định dịch vụ dành riêng cho bản DEVYN cũ. Tunnel do bộ cài DEVYN GO quản lý sẽ dừng cùng backend.
 
-1. Dùng cùng tệp EXE trên PC, chọn **Cài lên VPS Ubuntu**. Cần Ubuntu Server 24.04 x64 và tài khoản SSH đăng nhập bằng mật khẩu, có quyền sudo hoặc root.
-2. Nhập địa chỉ và thông tin đăng nhập VPS, đặt mật khẩu dashboard. Dùng tên miền HTTPS và mã kết nối của một Cloudflare Tunnel dành cho bản thử. Ở Cloudflare, dịch vụ của tên miền này phải trỏ tới **HTTP → 127.0.0.1:8788**. Dashboard có thể mở trực tiếp tại tên miền Tunnel. Nếu đã dùng Cloudflare Pages, có thể nhập URL dashboard Pages đang trỏ tới đúng backend thử nghiệm.
-3. Bấm **Cài đặt**. Lần đầu, đối chiếu mã nhận dạng SSH với nhà cung cấp VPS rồi xác nhận. Khi xong, dashboard mở trong trình duyệt. API, PostgreSQL và worker chạy nền trên VPS sau khi tắt PC.
+**Trên VPS đã cài DEVYN GO**
 
-## Lấy địa chỉ HTTPS cho điện thoại
+Mở **Console** của VPS từ trang nhà cung cấp. Với bản GO cài qua file EXE, chạy các lệnh sau để dừng ứng dụng và tắt tự khởi động. Lệnh thứ hai hiển thị trạng thái từng dịch vụ. Sau khi dừng, kết quả mong đợi là `inactive`.
 
-1. Mở **Networking → Tunnels**, chọn Tunnel của bạn và mở tab **Routes**. Ở giao diện Cloudflare One cũ, mục tương ứng là **Networks → Connectors → Cloudflare Tunnels**, sau đó chọn **Published application routes** hoặc **Public Hostnames**. [Mở danh sách Tunnel trong Cloudflare](https://dash.cloudflare.com/?to=/:account/tunnels)
-2. Nếu đã có một dòng dành cho DEVYN, dùng tên miền hiển thị trên dòng đó. Nếu cần thêm dòng và bạn quản lý tên miền trong Cloudflare, chọn **Add route → Published application**. Chọn tên miền trong ô **Domain**. Để trống **Subdomain** khi dùng chính tên miền đó. Chỉ thêm tiền tố khi bạn muốn dành một địa chỉ riêng cho DEVYN. Nếu tên miền đã phục vụ trang khác, hãy chọn địa chỉ riêng để giữ trang đó hoạt động.
-3. Chọn **Service Type** là **HTTP**, nhập **127.0.0.1:8788** vào **URL** rồi lưu. Trong bộ cài, nhập tên miền ở bước 2 với **https://** ở đầu. Nhập riêng mã kết nối Tunnel vào ô kế bên. Sau khi kết nối, mở địa chỉ HTTPS trên điện thoại và giữ máy chạy backend bật.
+```sh
+sudo systemctl disable --now devyn-go-preview-worker devyn-go-preview-tunnel devyn-go-preview-api devyn-go-preview-companion
+systemctl is-active devyn-go-preview-worker devyn-go-preview-tunnel devyn-go-preview-api devyn-go-preview-companion
+```
 
-Trên Windows, bạn có thể bỏ chọn **Dùng cả trên điện thoại qua Cloudflare** để cài và dùng ngay tại **http://localhost:8788**. Khi đã có tên miền và Tunnel, mở lại tệp EXE này, chọn **Cài trên máy Windows này**, điền hai ô Cloudflare và bấm **Kết nối**. Bật truy cập từ xa lần đầu hoặc đổi địa chỉ trên bản đã cài sẽ khởi động lại dịch vụ trong giây lát. Tài khoản, database và worker vẫn dùng cấu hình đã lưu.
+Với bản cũ có dịch vụ `devyn-worker` và `devyn-api`, kiểm tra bằng `systemctl list-unit-files 'devyn*'` rồi dừng đúng hai dịch vụ đó bằng `sudo systemctl disable --now devyn-worker devyn-api`. PostgreSQL có thể đang phục vụ ứng dụng khác. Chỉ dừng các dịch vụ DEVYN của bạn. Nếu từng cài riêng `cloudflared.service` dành riêng cho DEVYN cũ, có thể dừng nó bằng `sudo systemctl disable --now cloudflared.service`.
 
-Phiên bản này tự cài cả thành phần Python cần cho worker. Dữ liệu Windows nằm trong hồ sơ **DEVYN-GO-ThuNghiem**. VPS dùng các dịch vụ tên **devyn-go-preview-…**. Đây là cài mới, với tài khoản admin, worker và database riêng. Trên dashboard, xác nhận lại danh sách nhóm được phép nhận bài trước lần chạy đầu.
+## 2. Chọn dữ liệu cho lần cài này
 
-Nếu bước cài Windows báo lỗi, bấm **Sao chép lỗi** để lấy tên bước và mã lỗi nếu có. Khi thử lại, dùng cùng mật khẩu admin của lần cài đầu. Nếu đã cài trên PC nhưng HTTPS chưa hoạt động, bấm **Mở trên máy này** để dùng dashboard. Sửa tên miền hoặc mã Tunnel rồi bấm **Kết nối lại**. Trên VPS, sửa đích Tunnel hoặc cấu hình Pages rồi bấm **Kiểm tra lại**.
+- **Muốn dùng lại tài khoản và dữ liệu cũ trên Windows.** giữ thư mục dữ liệu, mở bảng điều khiển **DEVYN GO** và bấm **Chạy nền**. Nếu lần cài trước bị gián đoạn, mở file EXE mới và dùng lại mật khẩu dashboard lần đầu. Nếu chỉ cần thay Tunnel, tiếp tục đến bước 4.
+- **Muốn cài Windows với dữ liệu trống.** sau khi đã dừng toàn bộ DEVYN, đóng bảng điều khiển và bộ cài. Nhấn **Windows + R**, nhập `%LOCALAPPDATA%`. Nếu có thư mục **DEVYN-GO-ThuNghiem**, đổi tên nó thành **DEVYN-GO-ThuNghiem-ban-cu** hoặc một tên chưa dùng. Giữ riêng thư mục này vì có database, phiên đăng nhập và khóa mã hóa. Khi mở lại EXE, bộ cài sẽ cho đặt mật khẩu mới. Nếu Windows báo thư mục đang được sử dụng, quay lại bước 1.
+- **Muốn cài VPS với dữ liệu trống.** dùng VPS Ubuntu 24.04 x64 mới. Trên VPS đã có bản GO, bộ cài nhận diện bản hiện có. Chạy lại EXE trên VPS đó sẽ kiểm tra dịch vụ hiện có. Nếu muốn dùng lại dữ liệu và chỉ đổi Tunnel trên VPS đang dùng, xem bước 5.
+
+## 3. Cài và thử ngay trên Windows
+
+Nếu chọn chạy trên VPS, **bỏ qua bước 3**, tạo Tunnel ở bước 4 rồi chọn VPS ở bước 5.
+
+1. Mở **Cai-DEVYN-GO.exe** rồi chọn **Cài trên máy Windows này**. Nếu Windows hỏi quyền cài Microsoft Visual C++ Runtime, kiểm tra nhà phát hành Microsoft rồi xác nhận.
+2. Đặt và nhập lại mật khẩu dashboard dài 12–128 ký tự, gồm ít nhất 5 ký tự khác nhau và tránh chữ `admin`. Bỏ chọn **Dùng cả trên điện thoại qua Cloudflare**, sau đó bấm **Cài đặt**.
+3. Trên chính PC vừa cài, mở **http://localhost:8788**. Đăng nhập bằng **admin** và mật khẩu vừa đặt. Vào **Worker & máy chủ** và kiểm tra worker hiển thị **Online**. Nếu chỉ dùng trên PC, có thể chuyển thẳng đến bước 6.
+
+## 4. Tạo lại Cloudflare Tunnel cho điện thoại
+
+Bạn cần tài khoản Cloudflare quản lý DNS của tên miền định dùng. Dashboard đã đi kèm bộ cài và có thể mở trực tiếp qua Tunnel. Nếu trước đây bạn dùng trang Pages có đuôi `.pages.dev`, lần cài này có thể dùng ngay địa chỉ HTTPS của Tunnel bên dưới.
+
+1. Mở **Networking → Tunnels** trong Cloudflare, chọn tạo Tunnel mới, chọn **Cloudflared** nếu giao diện hỏi loại, đặt tên dễ nhận biết như **devyn-vps** hoặc **devyn-pc**. Trong giao diện Zero Trust cũ, đường dẫn là **Networks → Connectors → Cloudflare Tunnels**. [Mở danh sách Tunnel](https://dash.cloudflare.com/?to=/:account/tunnels)
+2. Đến màn hình cài connector. Sao chép **Tunnel token**. Nếu Cloudflare chỉ hiện câu lệnh kết thúc bằng `service install MÃ_DÀI` hoặc `--token MÃ_DÀI`, lấy riêng chuỗi mã dài. DEVYN sẽ tự cài và chạy connector trên máy đã chọn. Dán token trực tiếp vào bộ cài ở bước 5 và giữ mã này riêng tư. Trước bước 5, Tunnel mới có thể hiện **Inactive**.
+3. Trong Tunnel mới, mở **Routes → Add route → Published application**. Ở giao diện cũ, mục này có thể tên **Published application routes** hoặc **Public Hostnames**.
+4. Chọn tên miền của bạn trong **Domain**. Muốn dùng chính tên miền đã chọn thì để trống **Subdomain** và **Path**. Chọn **Type = HTTP**, nhập **URL = 127.0.0.1:8788**, rồi lưu. Ví dụ, nếu **Domain** là `example.com` và **Subdomain** để trống, địa chỉ điền vào DEVYN là `https://example.com`. [Hướng dẫn chính thức của Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/)
+5. **Nếu Cloudflare báo hostname đã tồn tại.** kiểm tra **Routes** của Tunnel cũ và vào **DNS → Records** tìm đúng tên miền đó. Nếu đây là địa chỉ dành riêng cho DEVYN cũ, ghi lại đích hiện tại, gỡ route cũ và kiểm tra lại DNS. Nếu bản ghi cũ trỏ tới Tunnel cũ vẫn còn, chỉ gỡ bản ghi đó rồi lưu route mới. Nếu tên miền đang phục vụ website khác hoặc bạn chưa rõ bản ghi nào thuộc DEVYN, chọn một subdomain chưa dùng để thử. Chỉ dọn Tunnel cũ khi địa chỉ mới đã hoạt động và bạn đã kiểm tra các route khác trên Tunnel đó.
+
+## 5. Nối DEVYN với Tunnel
+
+| Trường trong bộ cài | Bạn điền gì |
+|---|---|
+| **Địa chỉ web HTTPS** | Địa chỉ công khai của route vừa tạo, bắt đầu bằng `https://` |
+| **Mã Cloudflare Tunnel** | Chuỗi token của chính Tunnel vừa tạo |
+
+**Nếu chạy trên Windows.** mở lại EXE trên PC đã cài, chọn **Cài trên máy Windows này**, bật **Dùng cả trên điện thoại qua Cloudflare**, điền hai ô trên rồi bấm **Kết nối**. Khi đổi địa chỉ, dịch vụ có thể khởi động lại trong giây lát.
+
+**Nếu cài lên VPS mới.** mở EXE trên PC, chọn **Cài lên VPS Ubuntu**. Điền IP, cổng SSH, tài khoản và mật khẩu VPS có quyền sudo hoặc root. Đặt mật khẩu dashboard, nhập địa chỉ HTTPS và token rồi bấm **Cài đặt**. Đối chiếu mã nhận dạng SSH với nhà cung cấp VPS khi được hỏi. Sau khi cài xong, VPS tiếp tục chạy khi bạn tắt PC.
+
+**Nếu đã cài GO trên VPS và muốn giữ dữ liệu.** với bản đã có dịch vụ `devyn-go-preview-tunnel`, mở Console của VPS. Chạy `sudoedit /etc/devyn-go-preview/tunnel.env`, thay giá trị sau `TUNNEL_TOKEN=` bằng token mới và lưu. Nếu đổi cả địa chỉ web, mở `sudoedit /etc/devyn-go-preview/api.env` và chỉ đổi giá trị `TFCC_ALLOWED_ORIGINS` thành địa chỉ HTTPS mới. Giữ nguyên các khóa và thông tin database. Nếu trình soạn thảo là nano, nhấn **Ctrl+O**, **Enter**, **Ctrl+X** để lưu và thoát. Sau đó bật lại các dịch vụ và nạp cấu hình vừa sửa.
+
+```sh
+sudo systemctl enable --now devyn-go-preview-companion devyn-go-preview-api devyn-go-preview-worker devyn-go-preview-tunnel
+sudo systemctl restart devyn-go-preview-companion devyn-go-preview-api devyn-go-preview-tunnel
+```
+
+## 6. Kiểm tra và sử dụng lần đầu
+
+1. Trong Cloudflare, mở Tunnel và kiểm tra trạng thái **Healthy**. Tắt Wi-Fi trên điện thoại, dùng 4G/5G và mở **địa chỉ HTTPS đã khai báo ở bước 4**. Đăng nhập bằng cùng tài khoản **admin**.
+2. Trên dashboard, mở **Worker & máy chủ** và kiểm tra **Online**. Vào **Tài khoản Telegram → Thêm tài khoản** để kết nối tài khoản của bạn và gán cho worker đang Online.
+3. Trong **Cụm làm việc**, chọn cụm cần dùng. Mở **Danh sách nhóm**, kiểm tra và xác nhận các nhóm đã đồng ý nhận bài. Thử với một nhóm của bạn, kiểm tra **Nhật ký trực tiếp**, rồi bấm **Dừng** để kết thúc lần thử.
+4. Để tắt toàn bộ DEVYN, làm lại bước 1. Để mở lại trên Windows, bấm **Chạy nền** trong bảng điều khiển và chọn **Tự chạy khi đăng nhập Windows** nếu muốn. Trên VPS, dùng lệnh `enable --now` ở bước 5.
+
+| Hiện tượng | Kiểm tra đầu tiên |
+|---|---|
+| Bộ cài Windows báo lỗi | Bấm **Sao chép lỗi** để lấy tên bước bị dừng. |
+| Mở được trên PC nhưng điện thoại báo lỗi 1033 | Kiểm tra Tunnel có **Healthy**, máy chạy backend đang bật và token thuộc đúng Tunnel. |
+| Tunnel Healthy nhưng web báo 502 | Kiểm tra route dùng **HTTP** và **127.0.0.1:8788**. Thử mở dashboard ngay trên PC chạy backend. Với VPS, chạy `curl -fsS http://127.0.0.1:8788/health/ready` trong Console. |
+| Mở HTTPS thấy dashboard cũ hoặc bộ cài báo kết nối sai bản | Đối chiếu hostname và đích DNS ở bước 4. Kiểm tra danh sách connector của Tunnel để bảo đảm nó đang nối đến đúng máy. Sau khi sửa, bấm **Kết nối lại** trên Windows hoặc **Kiểm tra lại** trên trình cài VPS. |

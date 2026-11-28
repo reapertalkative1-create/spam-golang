@@ -4,6 +4,8 @@ DEVYN GO chạy API, PostgreSQL và worker trên Windows 10/11 64-bit hoặc VPS
 
 **[Tải bộ cài DEVYN GO có giao diện cho Windows](https://github.com/reapertalkative1-create/spam-golang/releases)**
 
+**[Bắt đầu lại từ đầu — tắt bản cũ, cài mới và tạo lại Cloudflare Tunnel](gui-setup/README.md)**
+
 ## Cài đặt
 
 1. Mở file EXE trên PC Windows. Chọn **Cài trên máy Windows này** để chạy trên PC hoặc **Cài lên VPS Ubuntu** để cài từ xa lên VPS.
