@@ -1,0 +1,18 @@
+{
+  "v5_full_rows": {
+    "median_ms": 195.239,
+    "client_peak_traced_bytes": 49924289
+  },
+  "aggregate": {
+    "median_ms": 2.313,
+    "client_peak_traced_bytes": 273905
+  },
+  "explain_analyze": [
+    "Aggregate  (cost=1800.36..1800.37 rows=1 width=32) (actual time=2.580..2.581 rows=1 loops=1)",
+    "  Buffers: shared hit=1667",
+    "  ->  Seq Scan on telegram_accounts  (cost=0.00..1700.34 rows=3334 width=206) (actual time=0.003..1.638 rows=10000 loops=1)",
+    "        Buffers: shared hit=1667",
+    "Planning Time: 0.159 ms",
+    "Execution Time: 2.662 ms"
+  ]
+}

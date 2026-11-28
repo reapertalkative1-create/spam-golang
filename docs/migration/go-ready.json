@@ -1,0 +1,18 @@
+{
+  "seconds": 20,
+  "requests": 994,
+  "startup_ms": 15.79,
+  "stop_ms": 3.41,
+  "startup_rss": 12599296,
+  "idle_rss": 12599296,
+  "mean_rss": 15342789,
+  "peak_sampled_rss": 17035264,
+  "rss_delta": 4112384,
+  "mean_cpu_pct": 2.21,
+  "peak_sampled_cpu_pct": 14.8,
+  "latency_ms": [
+    0.497,
+    0.994,
+    9.508
+  ]
+}

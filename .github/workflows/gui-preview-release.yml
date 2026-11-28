@@ -1,0 +1,48 @@
+name: Publish verified DEVYN GO preview installer
+on:
+  push:
+    branches: [main]
+    paths: [gui-setup/preview-release.json]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish the explicitly selected successful build as a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          manifest=gui-setup/preview-release.json
+          run_id=$(jq -er '.run_id | select(type=="number")' "$manifest")
+          commit=$(jq -er '.commit | select(test("^[0-9a-f]{40}$"))' "$manifest")
+          digest=$(jq -er '.installer_sha256 | select(test("^[0-9a-f]{64}$"))' "$manifest")
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" | jq -e --arg commit "$commit" '
+            .path == ".github/workflows/backend-go.yml" and .head_branch == "main" and
+            .head_sha == $commit and .status == "completed" and .conclusion == "success"'
+          gh run download "$run_id" --name Cai-DEVYN-GO --dir "$RUNNER_TEMP/installer"
+          cd "$RUNNER_TEMP/installer"
+          printf '%s  Cai-DEVYN-GO.exe\n' "$digest" > Cai-DEVYN-GO.exe.sha256
+          sha256sum --check Cai-DEVYN-GO.exe.sha256
+          tag="devyn-go-preview-${commit:0:7}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft >/dev/null 2>&1; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" | jq -e --arg digest "sha256:$digest" '
+              .prerelease and (.draft | not) and any(.assets[]; .name=="Cai-DEVYN-GO.exe" and .digest==$digest)'
+            exit 0
+          fi
+          cat > "$RUNNER_TEMP/installer-notes.md" <<NOTES
+          Mở **Cai-DEVYN-GO.exe** trên Windows 10/11 64-bit có Internet. Chọn **Cài trên máy Windows này**, đặt mật khẩu rồi bấm **Cài đặt**. Bộ cài tự tải các thành phần cần thiết và mở dashboard. Tên đăng nhập là **admin**.
+
+          Để chạy trên VPS, chọn **Cài lên VPS Ubuntu**. Cần Ubuntu 24.04 x64, tài khoản SSH có quyền sudo và Cloudflare Tunnel trỏ tới \`http://127.0.0.1:8788\`. Bản thử nghiệm dùng dữ liệu riêng. [Hướng dẫn](https://github.com/$GITHUB_REPOSITORY/blob/$commit/gui-setup/README.md)
+          NOTES
+          gh release create "$tag" Cai-DEVYN-GO.exe Cai-DEVYN-GO.exe.sha256 --repo "$GITHUB_REPOSITORY" \
+            --target "$commit" --prerelease --latest=false --title 'DEVYN GO thử nghiệm • Bộ cài có giao diện' \
+            --notes-file "$RUNNER_TEMP/installer-notes.md"

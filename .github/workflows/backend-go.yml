@@ -1,0 +1,148 @@
+name: DEVYN GO development
+on:
+  push:
+    branches: [main]
+    paths-ignore: [gui-setup/preview-release.json]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: devyn-go-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture-only
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      TFCC_TEST_DATABASE_URL: postgresql://postgres:fixture-only@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend-go/go.mod
+          cache-dependency-path: backend-go/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: dashboard
+        run: npm ci && npm run build && npm test -- --maxWorkers=2
+      - working-directory: backend-go
+        run: |
+          go vet ./...
+          go test -race ./...
+          mkdir -p ../build/go
+          go build -trimpath -o ../build/go/DEVYN-GO-LINUX-amd64 ./cmd/server
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o ../build/go/DEVYN-GO-WINDOWS.exe ./cmd/server
+      - run: |
+          python tools/migration/prepare_compat.py
+          python -m pip install './build/go-compat/app/apps/api[dev]' websockets
+          cd build/go-compat/app
+          PYTHONPATH=apps/api TFCC_DATABASE_URL=postgresql+asyncpg://postgres:fixture-only@localhost:5432/postgres python -m alembic upgrade head
+      - run: python tools/migration/lifecycle.py build/go/DEVYN-GO-LINUX-amd64
+      - working-directory: build/go
+        run: sha256sum DEVYN-GO-* > SHA256SUMS
+      - run: python tools/migration/package_staging.py
+      - name: Test the Ubuntu archive and rehearse a cold restore
+        env:
+          PG_BINDIR: /usr/lib/postgresql/16/bin
+        run: |
+          if [ ! -x "$PG_BINDIR/pg_dump" ]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client-16
+          fi
+          python tools/migration/smoke_package.py build/go-staging/DEVYN-GO-STAGING-UBUNTU-amd64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: devyn-go-staging-amd64
+          path: build/go-staging
+      - name: Prepare graphical installers from reviewed sources
+        run: python gui-setup/prepare.py
+      - name: Check installer diagnostics and Cloudflare retry behavior
+        run: PYTHONPATH=build/gui-setup/windows/app/deploy/oneclick python -m unittest discover -s gui-setup -p test_diagnostics.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-payloads
+          path: build/gui-setup/*.zip
+  gui-ubuntu:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: gui-payloads
+          path: build/gui-setup
+      - name: Install the Ubuntu stack on a fresh runner
+        run: |
+          unzip -q build/gui-setup/vps.zip -d build/gui-setup/vps
+          sudo /usr/bin/python3 gui-setup/smoke.py build/gui-setup/vps
+  gui-windows:
+    needs: [verify]
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: gui-payloads
+          path: build/gui-setup
+      - run: ./gui-setup/build.ps1
+        id: bundle
+      - name: Exercise the library installation as a standard Windows user
+        run: ./gui-setup/check-standard-user.ps1
+      - name: Open graphical form and install from packaged payload
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $root = 'build/gui-setup/unpacked-windows'
+          & "$root/bootstrap.ps1" -TestBootstrap
+          if ($LASTEXITCODE) { throw 'Private Python bootstrap failed' }
+          & "$env:LOCALAPPDATA/DEVYN-GO-Installer/Python313/python.exe" -X utf8 gui-setup/smoke.py $root
+          if ($LASTEXITCODE) { throw 'Windows preview installation failed' }
+          $hash = (Get-FileHash 'build/gui-setup/Cai-DEVYN-GO.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Output "DEVYN_INSTALLER_SHA256=$hash"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cai-DEVYN-GO
+          path: build/gui-setup/Cai-DEVYN-GO.exe
+  windows-service:
+    needs: verify
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: devyn-go-staging-amd64
+          path: build/go-staging
+      - name: Verify and extract Windows package
+        shell: pwsh
+        run: |
+          $folder = 'build/go-staging'
+          $name = 'DEVYN-GO-STAGING-WINDOWS-amd64.zip'
+          $expected = ((Get-Content "$folder/SHA256SUMS" | Where-Object { $_.EndsWith("  $name") }) -split '\s+')[0]
+          if ((Get-FileHash "$folder/$name" -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP checksum mismatch' }
+          Expand-Archive "$folder/$name" -DestinationPath 'build/go'
+          $expectedExe = ((Get-Content 'build/go/SHA256SUMS') -split '\s+')[0]
+          if ((Get-FileHash 'build/go/DEVYN-GO-WINDOWS.exe' -Algorithm SHA256).Hash -ne $expectedExe) { throw 'binary checksum mismatch' }
+      - run: ./tools/migration/windows-service.ps1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install "./build/go/build/go-compat/app/apps/api[dev]" websockets
+      - run: ./tools/migration/windows-postgres.ps1

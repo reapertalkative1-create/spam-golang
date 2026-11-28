@@ -1,0 +1,6 @@
+name = "devyn-dashboard"
+pages_build_output_dir = "./dist"
+compatibility_date = "2025-04-01"
+
+# Set API_ORIGIN=https://api.your-domain.com in Pages > Settings > Variables.
+# The URL is read on the server, not compiled into the browser bundle.

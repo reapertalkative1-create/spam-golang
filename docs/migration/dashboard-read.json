@@ -1,0 +1,47 @@
+{
+  "python": {
+    "seconds": 60,
+    "requests": 1173,
+    "startup_ms": 1066.25,
+    "stop_ms": 163.88,
+    "rss_start": 89288704,
+    "rss_idle": 89288704,
+    "rss_mean": 100166943,
+    "rss_peak_sampled": 100200448,
+    "rss_delta": 1318912,
+    "cpu_mean_pct": 20.22,
+    "cpu_peak_sampled_pct": 67.8,
+    "latency_ms_p50_p95_p99": [
+      6.801,
+      29.726,
+      97.438
+    ],
+    "db_connections_at_end": 1,
+    "goroutines_sampled_range": null,
+    "api_processes": 1
+  },
+  "go": {
+    "seconds": 60,
+    "requests": 1197,
+    "startup_ms": 9.33,
+    "stop_ms": 3.19,
+    "rss_start": 12509184,
+    "rss_idle": 12509184,
+    "rss_mean": 17338659,
+    "rss_peak_sampled": 18296832,
+    "rss_delta": 5189632,
+    "cpu_mean_pct": 1.44,
+    "cpu_peak_sampled_pct": 8.0,
+    "latency_ms_p50_p95_p99": [
+      1.899,
+      3.899,
+      15.448
+    ],
+    "db_connections_at_end": 1,
+    "goroutines_sampled_range": [
+      6,
+      7
+    ],
+    "api_processes": 1
+  }
+}

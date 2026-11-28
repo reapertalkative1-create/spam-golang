@@ -1,0 +1,2 @@
+export const healthLabels:Record<string,string>={unknown:"Chưa check",live:"Live — đăng nhập được",dead:"Die / phiên hết hiệu lực",frozen:"Đóng băng",waiting:"FloodWait — cần chờ",error:"Lỗi kiểm tra"};
+export const bulkActions:Record<string,string>={bulk_appeal:"Kháng nghị theo mẫu",start:"Bật",stop:"Tắt",delete:"Xóa",check:"Check session",spam_check:"Check spam / đóng băng",proxy_check:"Check proxy",mark_frozen:"Đánh dấu đóng băng",clear_mark:"Bỏ dấu đóng băng"};

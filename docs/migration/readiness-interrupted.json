@@ -1,0 +1,23 @@
+{
+  "complete": false,
+  "requested_seconds": 3600,
+  "samples": 277,
+  "observed_seconds": 2760,
+  "first_sample": "2026-11-26T06:11:13.329527+00:00",
+  "last_sample": "2026-11-26T06:57:13.329833+00:00",
+  "max_sample_interval_seconds": 10.001,
+  "range": {
+    "goroutines": [
+      6,
+      7
+    ],
+    "database_connections": [
+      1,
+      1
+    ],
+    "acquired_connections": [
+      0,
+      1
+    ]
+  }
+}

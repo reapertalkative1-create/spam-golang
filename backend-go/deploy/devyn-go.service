@@ -1,0 +1,19 @@
+[Unit]
+Description=DEVYN GO staging control plane
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=devyn
+EnvironmentFile=/etc/devyn/go-staging.env
+ExecStart=/opt/devyn-go/DEVYN-GO-LINUX-amd64 -listen 127.0.0.1:8788
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

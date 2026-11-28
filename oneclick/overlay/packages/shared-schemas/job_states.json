@@ -1,0 +1,22 @@
+{
+  "description": "Single source of truth for forward-job states, shared by API, worker and web. The API enforces exactly these transitions (tested against this file).",
+  "states": ["pending", "claimed", "running", "succeeded", "retry_wait", "failed", "cancelled", "dead_letter"],
+  "terminal": ["succeeded", "cancelled"],
+  "parked": ["failed", "dead_letter"],
+  "transitions": {
+    "pending": ["claimed", "cancelled"],
+    "claimed": ["running", "pending", "cancelled"],
+    "running": ["succeeded", "retry_wait", "failed", "dead_letter"],
+    "retry_wait": ["pending", "dead_letter", "cancelled"],
+    "failed": ["pending", "cancelled"],
+    "dead_letter": ["pending", "cancelled"],
+    "succeeded": [],
+    "cancelled": []
+  },
+  "notes": {
+    "failed": "permanent error (e.g. destination forbidden); only an operator can requeue it",
+    "dead_letter": "retries exhausted; only an operator can requeue it",
+    "retry_wait": "waiting for available_at; promoted to pending automatically",
+    "claimed": "leased to a worker but not started; returns to pending if the lease expires"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "seconds": 3600,
+  "requests": 179098,
+  "startup_ms": 19.27,
+  "stop_ms": 3.23,
+  "startup_rss": 14225408,
+  "idle_rss": 14225408,
+  "mean_rss": 20094482,
+  "peak_sampled_rss": 21012480,
+  "rss_delta": 5976064,
+  "mean_cpu_pct": 1.19,
+  "peak_sampled_cpu_pct": 10.0,
+  "latency_ms": [
+    0.542,
+    0.862,
+    1.07
+  ],
+  "git_commit": "31313cd92c1b474903ba9ed265cddd61ac2e121b",
+  "run": "https://github.com/reapertalkative1-create/assssss/actions/runs/45810821441",
+  "samples": 360,
+  "resource_range": {
+    "goroutines": [
+      6,
+      7
+    ],
+    "database_connections": [
+      1,
+      1
+    ],
+    "acquired_connections": [
+      0,
+      1
+    ]
+  }
+}

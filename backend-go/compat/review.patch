@@ -1,0 +1,150 @@
+--- a/apps/api/app/routers/work_clusters.py
++++ b/apps/api/app/routers/work_clusters.py
+@@ -13,6 +13,7 @@
+ from sqlalchemy import case, func, select
+ from sqlalchemy.exc import IntegrityError
+ from sqlalchemy.ext.asyncio import AsyncSession
++from app.services.target_review import require_review
+ from app.audit import record_audit
+ from app.deps import AuthContext, authenticated, get_db, require_role
+ from app.errors import ApiError
+@@ -468,6 +469,7 @@
+             raise ApiError(409, 'request_conflict', 'Yêu cầu đã được dùng cho bài khác. Mở Bài mới để tạo lượt khác.')
+         return {'batch_id': str(body.request_id), 'items': await _out(db, existing), 'unused_senders': existing[0].link_config.get('unused_senders', 0)}
+     obj = await require_cluster(db, cid, lock=True)
++    await require_review(db, obj)
+     if obj.cluster_type != 'forward':
+         raise ApiError(409, 'message_cluster_route', 'Cụm gửi tin nhắn dùng nút gửi tin nhắn riêng.')
+     if obj.revision != body.revision:
+@@ -586,6 +588,7 @@
+ 
+ async def create_message_run(db, settings, box, obj: WorkCluster, actor_id, slot_key: str, now=None, request: Request | None = None,
+                             *, loop_session_id=None, loop_pass: int = 1, allow_active: bool = False):
++    await require_review(db, obj)
+     now = now or utcnow()
+     if not (obj.message_text and obj.message_text.strip()) and not obj.message_media_id:
+         raise ApiError(422, 'message_empty', 'Lưu nội dung tin nhắn hoặc ảnh/video trước khi gửi.')
+@@ -686,6 +689,7 @@
+     forward clusters keep producing randomised passes until Stop."""
+     body = body or ClusterQuickRun()
+     obj = await require_cluster(db, cid, lock=True)
++    await require_review(db, obj)
+     if obj.cluster_type == 'message':
+         session_id = uuid.uuid4() if obj.message_loop_enabled else None
+         if session_id:
+--- a/apps/api/app/services/jobs.py
++++ b/apps/api/app/services/jobs.py
+@@ -9,6 +9,7 @@
+     and hold ambiguous sends for operator review instead of automatically retrying them.
+   * Retries are bounded: transient errors back off exponentially, then the job goes to the dead-letter state.
+   * Telegram FloodWait is honoured to the second and blocks the whole account, not just one job."""
++from app.services.target_review import permits_job
+ import logging
+ import random
+ import uuid
+@@ -194,6 +195,9 @@
+         cands = (await db.execute(candidates.limit(budget * 3 + 10))).scalars().all()
+         for job in cands:
+             route = routes[job.route_id]
++            if not await permits_job(db, route, job):
++                job.status, job.last_error_code, job.finished_at = "cancelled", "target_review_required", now
++                continue
+             if route.link_config and not await post_delivery.owns_job(db,job):
+                 # Also fences old duplicate queues restored from a pre-0015 backup.
+                 job.status,job.last_error_code,job.finished_at='cancelled','duplicate_post',now
+@@ -242,7 +246,7 @@
+                  or acct.spam_status in ('limited','blocked') or acct.health_status in ('frozen','dead')
+                  or acct.health_override=='frozen' or acct.proxy_status=='dead'
+                  or acct.flood_wait_until is not None and acct.flood_wait_until>now)
+-        if route is None or route.status != "active" or blocked or (route.link_config and not await post_delivery.owns_job(db,job)):
++        if route is None or route.status != "active" or blocked or not await permits_job(db, route, job) or (route.link_config and not await post_delivery.owns_job(db,job)):
+             _guard("claimed", "pending")
+             job.status, job.attempts = "pending", max(0, job.attempts - 1)
+             job.lease_worker_id = job.lease_expires_at = None
+--- a/apps/api/app/services/accounts.py
++++ b/apps/api/app/services/accounts.py
+@@ -12,6 +12,7 @@
+ from sqlalchemy import or_, select, update, case
+ from sqlalchemy.ext.asyncio import AsyncSession
+ 
++from app.services.target_review import permits_message
+ from app.audit import record_system_audit
+ from app.crypto import CryptoError, SecretBox
+ from app.errors import ApiError
+@@ -194,6 +195,10 @@
+                                  .values(status="failed", error_code="payload_unreadable", completed_at=now)
+                                  .execution_options(synchronize_session=False))
+                 continue
++        if cmd.type == "send_message" and not await permits_message(db, cmd.message_run_id, payload):
++            await db.execute(update(WorkerCommand).where(WorkerCommand.id == cmd.id)
++                             .values(status="failed", error_code="target_review_required", completed_at=now))
++            continue
+         out.append({"id": cmd.id, "type": cmd.type, "account_id": cmd.account_id, "payload": payload})
+     return out
+ 
+--- a/workers/telegram-worker/worker/telegram_backend.py
++++ b/workers/telegram-worker/worker/telegram_backend.py
+@@ -478,27 +478,8 @@
+                 permissions = await handle.client.get_permissions(entity, 'me')
+                 if not permissions or getattr(permissions, 'has_left', False):
+                     joined = False
+-            if isinstance(entity, types.User):
+-                # Direct messages have no join step and no group permissions to check.
+-                text, path = payload.get('text') or '', payload.get('media_path')
+-                if path:
+-                    sent = await handle.client.send_file(entity, path, caption=text or None, parse_mode=None,
+-                                                         supports_streaming=payload.get('media_type') == 'video')
+-                else:
+-                    sent = await handle.client.send_message(entity, text, parse_mode=None)
+-                sent = sent[0] if isinstance(sent, list) and sent else sent
+-                if not sent or not getattr(sent, 'id', None):
+-                    raise BackendError('message_not_sent')
+-                return int(sent.id)
+             if not joined:
+-                # Auto-join attempt (user-approved). FloodWait propagates to caller.
+-                ok, joined_entity = await _try_join_channel_ref(handle.client, ref)
+-                if not ok or joined_entity is None:
+-                    raise BackendError('not_joined')
+-                entity = joined_entity
+-                permissions = await handle.client.get_permissions(entity, 'me')
+-                if not permissions or getattr(permissions, 'has_left', False):
+-                    raise BackendError('not_joined')
++                raise BackendError('not_joined')
+             if getattr(entity, 'broadcast', False):
+                 if not (getattr(permissions, 'is_creator', False) or getattr(permissions, 'post_messages', False)):
+                     raise BackendError('destination_forbidden')
+@@ -528,7 +509,7 @@
+                     source = await client.get_entity(source)
+                 except Exception as exc:
+                     raise map_error(exc) from None
+-            # Auto-join (user-approved): verify destination is reachable before forwarding.
++            # Only send to a group the account has already joined.
+             ref = str(dest)
+             entity = None
+             try:
+@@ -540,11 +521,8 @@
+                       and not getattr(entity, 'left', False)
+                       and not getattr(entity, 'kicked', False))
+             if not joined:
+-                ok, joined_entity = await _try_join_channel_ref(client, ref)
+-                if not ok or joined_entity is None:
+-                    raise BackendError('not_joined')
+-                entity = joined_entity
+-            
++                raise BackendError('not_joined')
++
+             if mode == "forward":
+                 sent = await client.forward_messages(dest, message_id, from_peer=source)
+             else:  # copy: re-send the content without the "forwarded from" header (refused for protected chats)
+--- a/apps/api/app/routers/health.py
++++ b/apps/api/app/routers/health.py
+@@ -26,3 +26,9 @@
+         log.warning("readiness_check_failed", exc_info=True)
+         return JSONResponse(status_code=503, content={"status": "degraded", "database": "down"})
+     return {"status": "ok", "database": "up", "version": __version__}
++
++@router.get("/_internal/devyn/review-capability", include_in_schema=False)
++async def review_capability(request: Request):
++    async with request.app.state.sessionmaker() as db:
++        value = await db.scalar(text("SELECT installation_id FROM devyn_go_identity WHERE singleton"))
++    return {"protocol": 1, "installation_id": str(value)}

@@ -1,0 +1,42 @@
+name: DEVYN GO readiness soak
+on:
+  push:
+    branches: [backend-golang]
+    paths: [.github/workflows/backend-go-soak.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend-go/go.mod
+          cache-dependency-path: backend-go/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - working-directory: backend-go
+        run: go build -trimpath -o ../build/go/DEVYN-GO-LINUX-amd64 ./cmd/server
+      - run: python -m pip install psutil
+      - name: Run one hour of real PostgreSQL readiness requests
+        env:
+          TFCC_DATABASE_URL: postgresql://postgres:fixture@localhost:5432/postgres
+        run: |
+          mkdir -p build/measurements
+          python tools/migration/bench.py --port 38787 --seconds 3600 --resource-log build/measurements/resources.jsonl -- build/go/DEVYN-GO-LINUX-amd64 -listen 127.0.0.1:38787 -sample-interval 10s > build/measurements/summary.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: go-readiness-measurements
+          path: build/measurements
