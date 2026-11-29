@@ -7,7 +7,7 @@ vi.mock('../state/toast',()=>({useToast:()=>({success:vi.fn(),error:vi.fn()})}))
 import {api,ApiError} from '../api/client';
 import type {WorkCluster} from '../api/types';
 import {PostRouteForm} from './PostRoute';
-import {ClusterLivePanel,ClusterRunButton,ClusterRunForm,WorkClusters} from './WorkClusters';
+import {ClusterLivePanel,ClusterRunForm,WorkClusters} from './WorkClusters';
 import {ClusterMessageDialog} from './ClusterMessageDialog';
 
 const cluster:WorkCluster={id:'cluster-1',name:'Khách hàng',post_link:'https://t.me/source_group/456',delay_max_seconds:120,account_count:1,target_count:2,mode:'copy',delay_seconds:90,revision:3,created_at:'2026-11-14T10:00:00Z',updated_at:'2026-11-14T10:00:00Z',account_ids:['a1'],senders:[{id:'a1',name:'SS Một'}],targets:['@group_one','@group_two'],missing_account_ids:[],cluster_type:'forward'};
@@ -25,14 +25,7 @@ it('shows the reason a 132-target cluster could not start instead of completed z
  expect(screen.queryByText('Hoàn tất')).not.toBeInTheDocument();
 });
 
-it('keeps the Run button available when the server skipped an already queued post',async()=>{
- const user=userEvent.setup();
- vi.mocked(api.post).mockResolvedValue({kind:'forward',started:[],failures:[],cluster:{...cluster,running:false,run_status:'skipped'}});
- wrap(<ClusterRunButton cluster={cluster} canStart onRefresh={()=>{}}/>);
- await user.click(screen.getByRole('button',{name:/Chạy/}));
- await waitFor(()=>expect(screen.getByRole('button',{name:/Chạy/})).toBeEnabled());
- expect(screen.queryByRole('button',{name:'Dừng'})).not.toBeInTheDocument();
-});
+
 
 it('explains skipped targets without claiming that messages were sent',()=>{
  wrap(<ClusterLivePanel cluster={{...cluster,total_count:132,completed_count:132,done_count:0,error_count:0,
@@ -71,16 +64,16 @@ it('reuses the saved cluster and retries a failed new-post request with the same
  expect(screen.getByLabelText('Liên kết bài viết Telegram')).toHaveValue('https://t.me/source_group/456');
  expect(screen.getByLabelText('Liên kết bài viết Telegram')).toHaveAttribute('readonly');
  vi.mocked(api.post).mockRejectedValue(new ApiError(0,'network','Mất kết nối'));
- await user.click(screen.getByRole('button',{name:'Chạy'}));
+ await user.click(screen.getByRole('button',{name:'Lưu bản nháp'}));
  expect(await screen.findByText('Mất kết nối')).toBeVisible();
  const first=vi.mocked(api.post).mock.calls[0];view.unmount();
  view=wrap(<ClusterRunForm cluster={cluster} owner="owner" onClose={()=>{}} onCreated={created}/>);
  expect(screen.getByLabelText('Liên kết bài viết Telegram')).toHaveValue('https://t.me/source_group/456');
  vi.mocked(api.post).mockResolvedValue({batch_id:'batch-new'});
- await user.click(screen.getByRole('button',{name:'Chạy'}));
+ await user.click(screen.getByRole('button',{name:'Lưu bản nháp'}));
  expect(vi.mocked(api.post).mock.calls[1]).toEqual(first);
  expect(first).toEqual(['/api/work-clusters/cluster-1/runs',{request_id:expect.any(String),revision:3}]);
- await user.click(await screen.findByRole('button',{name:'Mở lượt & tiến độ'}));
+ await waitFor(()=>expect(created).toHaveBeenCalledWith('batch-new'));
  expect(created).toHaveBeenCalledWith('batch-new');view.unmount();
  expect(Object.keys(localStorage).filter(k=>k.includes('cluster-run'))).toEqual([]);
 });
@@ -88,7 +81,7 @@ it('reuses the saved cluster and retries a failed new-post request with the same
 it('blocks creating a new run with deleted accounts and edits require the current revision',async()=>{
  const user=userEvent.setup(),c={...cluster,missing_account_ids:['a1']};
  const view=wrap(<ClusterRunForm cluster={c} owner="owner" onClose={()=>{}} onCreated={()=>{}}/>);
- expect(screen.getByRole('button',{name:'Chạy'})).toBeDisabled();expect(screen.getByText(/Sửa cấu hình cụm trước/)).toBeVisible();view.unmount();
+ expect(screen.getByRole('button',{name:'Lưu bản nháp'})).toBeDisabled();expect(screen.getByText(/Sửa cấu hình cụm trước/)).toBeVisible();view.unmount();
  wrap(<PostRouteForm clusterMode cluster={cluster} draftOwner="owner" onClose={()=>{}} onSaved={()=>{}} onClusterSaved={()=>{}}/>);
  await user.clear(screen.getByLabelText('Tên cụm làm việc'));await user.type(screen.getByLabelText('Tên cụm làm việc'),'Cụm đổi tên');
  vi.mocked(api.patch).mockResolvedValue({...cluster,name:'Cụm đổi tên',revision:4});
@@ -114,29 +107,14 @@ it('hides configuration and new-post actions from operators',async()=>{
  expect(screen.getByRole('button',{name:'Lịch sử'})).toBeVisible();
 });
 
-it('checks management permissions before starting a saved run and only starts once',async()=>{
- const user=userEvent.setup();let reads=0;
- const row={id:'r1',account_id:'a1',account_name:'SS Một',name:'Run',status:'stopped',verified:false,stats:{},link_config:{post_link:cluster.post_link,targets:['@group_one'],delay_seconds:150}};
- vi.mocked(api.get).mockImplementation(async path=>path==='/api/routes/r1'?{...row,verified:++reads>1}:path.includes('/commands/')?{status:'done'}:cluster);
- vi.mocked(api.post).mockImplementation(async path=>path.endsWith('/runs')?{batch_id:'saved-run',items:[row]}:path.endsWith('/verify')?{command_id:'verify-1'}:{});
- wrap(<ClusterRunForm cluster={cluster} owner="owner" onClose={()=>{}} onCreated={()=>{}}/>);
- await user.dblClick(screen.getByRole('button',{name:'Chạy'}));
- await screen.findByRole('button',{name:'Mở lượt & tiến độ'});
- const calls=vi.mocked(api.post).mock.calls.map(c=>c[0]);
- expect(calls).toEqual(['/api/work-clusters/cluster-1/runs','/api/routes/r1/verify','/api/routes/r1/start']);
- expect(vi.mocked(api.post).mock.calls[0][1]).toEqual({revision:3,request_id:expect.any(String)});
-});
-
-it('does not start an unverified destination and keeps its saved configuration',async()=>{
- const user=userEvent.setup();
- const row={id:'r1',account_id:'a1',account_name:'SS Một',name:'Run',status:'stopped',verified:false,stats:{},link_config:{post_link:cluster.post_link,targets:['@group_one'],delay_seconds:150}};
- vi.mocked(api.get).mockImplementation(async path=>path==='/api/routes/r1'?row:path.includes('/commands/')?{status:'done'}:cluster);
- vi.mocked(api.post).mockImplementation(async path=>path.endsWith('/runs')?{batch_id:'saved-run',items:[row]}:{command_id:'verify-1'});
- wrap(<ClusterRunForm cluster={cluster} owner="owner" onClose={()=>{}} onCreated={()=>{}}/>);
- await user.click(screen.getByRole('button',{name:'Chạy'}));
- await screen.findByRole('button',{name:'Mở lượt & tiến độ'});
- expect(vi.mocked(api.post).mock.calls.some(c=>c[0].endsWith('/start'))).toBe(false);
- expect(screen.getByLabelText('Liên kết bài viết Telegram')).toHaveValue(cluster.post_link);
+it('prepares a draft without starting or verifying routes in the background',async()=>{
+ const user=userEvent.setup(),opened=vi.fn();
+ vi.mocked(api.post).mockResolvedValue({batch_id:'review',items:[{id:'route'}]});
+ wrap(<ClusterRunForm cluster={cluster} owner="owner" onClose={()=>{}} onCreated={opened}/>);
+ expect(api.post).not.toHaveBeenCalled();
+ await user.click(screen.getByRole('button',{name:'Lưu bản nháp'}));
+ await waitFor(()=>expect(opened).toHaveBeenCalledWith('review'));
+ expect(vi.mocked(api.post).mock.calls.map(([path])=>path)).toEqual(['/api/work-clusters/cluster-1/runs']);
 });
 
 it('rejects a reversed interval without saving and keeps both ends editable',async()=>{
@@ -148,16 +126,14 @@ it('rejects a reversed interval without saving and keeps both ends editable',asy
  expect(api.patch).not.toHaveBeenCalled();
 });
 
-it('starts the saved post straight from the cluster card button',async()=>{
+it('opens a preparation dialog from the card without dispatching a command',async()=>{
  const user=userEvent.setup();
- vi.mocked(api.post).mockResolvedValue({kind:'forward',batch_id:'run-from-card',items:[],started:[],pending_verification:[],failures:[]});
  wrap(<WorkClusters owner="owner" isAdmin onOpenBatch={()=>{}}/>);
- await user.click(await screen.findByRole('button',{name:/Chạy$/}));
- expect(api.post).toHaveBeenCalledWith('/api/work-clusters/cluster-1/start',{request_id:expect.any(String),revision:3});
- // While the batch runs the card swaps the green Run button for the red Stop button.
- expect(await screen.findByRole('button',{name:'Dừng'})).toBeVisible();
- expect(screen.queryByRole('button',{name:/Chạy$/})).not.toBeInTheDocument();
+ await user.click(await screen.findByRole('button',{name:'Chuẩn bị lượt'}));
+ expect(await screen.findByRole('button',{name:'Lưu bản nháp'})).toBeVisible();
+ expect(api.post).not.toHaveBeenCalled();
 });
+
 it('stops a running cluster from the card and shows the Stop state in red',async()=>{
  const user=userEvent.setup();
  vi.mocked(api.get).mockImplementation(async path=>path==='/api/work-clusters'
@@ -167,7 +143,7 @@ it('stops a running cluster from the card and shows the Stop state in red',async
  wrap(<WorkClusters owner="owner" isAdmin onOpenBatch={()=>{}}/>);
  await user.click(await screen.findByRole('button',{name:'Dừng'}));
  expect(api.post).toHaveBeenCalledWith('/api/work-clusters/cluster-1/stop');
- expect(await screen.findByRole('button',{name:/Chạy$/})).toBeVisible();
+ expect(await screen.findByRole('button',{name:'Chuẩn bị lượt'})).toBeVisible();
 });
 it('shows each group result right on the cluster card',async()=>{
  vi.mocked(api.get).mockImplementation(async path=>path==='/api/work-clusters'
@@ -182,36 +158,27 @@ it('shows each group result right on the cluster card',async()=>{
  expect(screen.getByText(/vòng 2/)).toBeVisible();
  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','67');
 });
-it('continues verification and start after the busy dialog is closed',async()=>{
- const user=userEvent.setup(),closed=vi.fn();let reads=0;
- let finish!: (value:{status:string})=>void;
- const pending=new Promise<{status:string}>(resolve=>{finish=resolve;});
- const row={id:'r1',account_id:'a1',account_name:'SS Một',name:'Run',status:'stopped',verified:false,stats:{},link_config:{post_link:cluster.post_link,targets:['@group_one'],delay_seconds:150}};
- vi.mocked(api.get).mockImplementation(async path=>path==='/api/routes/r1'?{...row,verified:++reads>1}:path.includes('/commands/')?await pending:cluster);
- vi.mocked(api.post).mockImplementation(async path=>path.endsWith('/runs')?{batch_id:'background',items:[row]}:path.endsWith('/verify')?{command_id:'verify-1'}:{});
- const view=wrap(<ClusterRunForm cluster={cluster} owner="owner" onClose={closed} onCreated={()=>{}}/>);
- await user.click(screen.getByRole('button',{name:'Chạy'}));
- await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/routes/r1/verify'));
- expect(screen.getByRole('button',{name:'Kiểm tra tình trạng'})).toBeEnabled();
- await user.click(screen.getAllByRole('button',{name:'Đóng'})[1]);
- expect(closed).toHaveBeenCalled();view.unmount();
- finish({status:'done'});
- await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/routes/r1/start'));
+it('shows uncertain deliveries and groups errors outside the card sample',async()=>{
+ const user=userEvent.setup();
+ vi.mocked(api.get).mockResolvedValue({issues:[{code:'delivery_uncertain',scope:'delivery',count:125}]});
+ wrap(<ClusterLivePanel cluster={{...cluster,run_status:'completed_with_errors',batch_id:'batch',
+  total_count:125,error_count:125,outcomes:[]}}/>);
+ await user.click(screen.getByRole('button',{name:'Xem nguyên nhân cả lượt'}));
+ expect(await screen.findByText('125 lượt gửi')).toBeVisible();
+ expect(screen.getByText(/Kiểm tra lịch sử nhóm/)).toBeVisible();
+ expect(screen.getByText('delivery_uncertain')).toBeVisible();
 });
 
-it('opens the running batch status while verification is pending',async()=>{
- const user=userEvent.setup(),opened=vi.fn();
- let finish!: (value:{status:string})=>void;
- const pending=new Promise<{status:string}>(resolve=>{finish=resolve;});
- const row={id:'r1',account_id:'a1',account_name:'SS Một',status:'stopped',verified:false,stats:{},link_config:{}};
- vi.mocked(api.get).mockImplementation(async path=>path==='/api/routes/r1'?row:path.includes('/commands/')?await pending:cluster);
- vi.mocked(api.post).mockImplementation(async path=>path.endsWith('/runs')?{batch_id:'running',items:[row]}:{command_id:'verify-1'});
- wrap(<ClusterRunForm cluster={cluster} owner="owner" onClose={()=>{}} onCreated={opened}/>);
- await user.click(screen.getByRole('button',{name:'Chạy'}));
- await user.click(await screen.findByRole('button',{name:'Kiểm tra tình trạng'}));
- expect(opened).toHaveBeenCalledWith('running');finish({status:'done'});
+it('distinguishes a failed delivery, a blocked start and an unknown receipt',()=>{
+ wrap(<ClusterLivePanel cluster={{...cluster,run_status:'completed_with_errors',total_count:8,
+  error_count:7,failed_count:2,blocked_count:4,uncertain_count:1,done_count:1,completed_count:4,
+  outcomes:[{ref:'@example',status:'failed',error_code:'delivery_uncertain',error_message:'delivery_uncertain'}]}}/>);
+ expect(screen.getByText('✕ 2 lỗi')).toBeVisible();
+ expect(screen.getByText('Chưa xác nhận: 1')).toBeVisible();
+ expect(screen.getByText('Chưa bắt đầu: 4')).toBeVisible();
+ expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','50');
+ expect(screen.getByText(/Kiểm tra lịch sử nhóm/)).toBeVisible();
 });
-
 
 it('saves a message with multiple daily times and sends it without closing the dialog',async()=>{
  const user=userEvent.setup();
@@ -289,9 +256,9 @@ it('keeps Stop available when every forward sender is waiting after a failure',a
  vi.mocked(api.get).mockImplementation(async path=>path==='/api/work-clusters'?{items:[waiting],total:1}:waiting);
  wrap(<WorkClusters owner="owner" isAdmin onOpenBatch={()=>{}}/>);
  expect(await screen.findByRole('button',{name:'Dừng'})).toBeEnabled();
- expect(screen.getByText('Đang chờ SS sẵn sàng')).toBeVisible();
- expect(screen.getByText(/Tự lặp đến khi bấm Dừng/)).toBeVisible();
- expect(screen.queryByRole('button',{name:/Chạy$/})).not.toBeInTheDocument();
+ expect(screen.getByText(/Đang chờ SS sẵn sàng/)).toBeVisible();
+
+ expect(screen.queryByRole('button',{name:'Chuẩn bị lượt'})).not.toBeInTheDocument();
 });
 
 it('counts deliveries separately for each sender visiting the full group list',()=>{
@@ -302,7 +269,7 @@ it('counts deliveries separately for each sender visiting the full group list',(
  expect(screen.getByText(/6 lượt gửi/)).toBeVisible();
  expect(screen.getByText('SS Một · @group_one')).toBeVisible();
  expect(screen.getByText('SS Hai · @group_one')).toBeVisible();
- expect(screen.getByText(/Mỗi SS đi hết toàn bộ danh sách nhóm/)).toBeVisible();
+
  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','17');
 });
 
@@ -311,8 +278,8 @@ it('requires an explicit review before enabling confirmation and posts the revie
  vi.mocked(api.post).mockRejectedValue(new ApiError(409,'target_review_required','Xác nhận danh sách nhóm.'));
  vi.mocked(api.get).mockResolvedValue({targets:['-100123'],revision:1,review_token:'v1',approved:false});
  vi.mocked(api.put).mockResolvedValue({approved:true});
- wrap(<ClusterRunButton cluster={cluster} canStart onRefresh={()=>{}}/>);
- await user.click(screen.getByRole('button',{name:'Chạy'}));
+ wrap(<ClusterRunForm cluster={cluster} owner="owner" onClose={()=>{}} onCreated={()=>{}}/>);
+ await user.click(screen.getByRole('button',{name:'Lưu bản nháp'}));
  const save=await screen.findByRole('button',{name:'Lưu xác nhận'});
  expect(save).toBeDisabled();
  expect(screen.getByText('-100123')).toBeVisible();

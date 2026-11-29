@@ -21,6 +21,8 @@ async def require_review(db, cluster):
 
 async def permits_job(db, route, job):
     config = route.link_config or {}
+    if config.get("forward_loop"):
+        return False
     cluster = config.get("work_cluster_id")
     if not cluster:
         return False

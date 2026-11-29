@@ -147,4 +147,4 @@
 +async def review_capability(request: Request):
 +    async with request.app.state.sessionmaker() as db:
 +        value = await db.scalar(text("SELECT installation_id FROM devyn_go_identity WHERE singleton"))
-+    return {"protocol": 1, "installation_id": str(value)}
++    return {"protocol": 2, "installation_id": str(value)}

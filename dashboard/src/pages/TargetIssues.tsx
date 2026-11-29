@@ -14,3 +14,10 @@ export function TargetIssues({data,onLocate}:{data:TargetIssuesData;onLocate:(li
   {data.invalid_count>data.invalid_targets.length&&<p className="hint">Đang hiện {data.invalid_targets.length} dòng lỗi đầu tiên. Sửa rồi kiểm tra lại để xem tiếp.</p>}
  </section>;
 }
+
+export function selectTargetLine(el:HTMLTextAreaElement|null,targets:string,line:number){
+  if(!el)return;
+  const breaks=[...targets.matchAll(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/g)];
+  const prev=breaks[line-2],next=breaks[line-1];const start=prev?(prev.index??0)+prev[0].length:0,end=next?.index??targets.length;
+  el.focus();el.setSelectionRange(start,end);el.scrollTop=Math.max(0,(line-3)*(parseFloat(getComputedStyle(el).lineHeight)||18));el.scrollIntoView?.({block:'center',behavior:'smooth'});
+ }
