@@ -68,6 +68,7 @@ export interface TelegramApiSettingsStatus { configured: boolean; api_id: number
 export interface ClusterOutcome {account_id?:string;account_name?:string|null;ref:string;title?:string|null;status:string;error_code?:string|null;error_message?:string|null;message_id?:number|null}
 /** Live run state painted on the cluster card: Run/Stop button plus per-group results. */
 export interface ClusterLive {
+  failed_count?:number;blocked_count?:number;uncertain_count?:number;
   run_status:string|null;running:boolean;run_id:string|null;batch_id?:string|null;
   progress_unit?:'groups'|'deliveries';completed_count:number;total_count:number;done_count:number;error_count:number;
   loop_pass?:number|null;loop_block_reason?:string|null;loop_wait_until?:string|null;

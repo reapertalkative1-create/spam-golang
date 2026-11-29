@@ -73,6 +73,7 @@ func (a API) Handler(legacy *url.URL) http.Handler {
 		}
 		write(w, 200, map[string]string{"status": "ok", "database": "up", "version": version})
 	})
+	m.HandleFunc("GET /api/work-clusters/{id}/batches/{batch}/errors", a.protect(false, a.clusterErrors))
 	m.HandleFunc("GET /api/work-clusters/{id}/target-review", a.protect(true, a.review))
 	m.HandleFunc("PUT /api/work-clusters/{id}/target-review", a.protect(true, a.review))
 	m.HandleFunc("GET /api/auth/me", a.protect(false, func(w http.ResponseWriter, r *http.Request, s session) {

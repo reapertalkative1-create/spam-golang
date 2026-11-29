@@ -32,7 +32,7 @@ func (a API) legacyReady(parent context.Context, origin *url.URL, client *http.C
 		Protocol     int    `json:"protocol"`
 		Installation string `json:"installation_id"`
 	}
-	return res.StatusCode == 200 && json.NewDecoder(io.LimitReader(res.Body, 1024)).Decode(&info) == nil && info.Protocol == 1 && info.Installation == id
+	return res.StatusCode == 200 && json.NewDecoder(io.LimitReader(res.Body, 1024)).Decode(&info) == nil && info.Protocol == 2 && info.Installation == id
 }
 
 func localClient() *http.Client {

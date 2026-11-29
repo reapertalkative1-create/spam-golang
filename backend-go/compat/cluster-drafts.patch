@@ -1,0 +1,162 @@
+--- a/apps/api/app/routers/work_clusters.py
++++ b/apps/api/app/routers/work_clusters.py
+@@ -14,6 +14,7 @@
+ from sqlalchemy.exc import IntegrityError
+ from sqlalchemy.ext.asyncio import AsyncSession
+ from app.services.target_review import require_review
++from app.services.cluster_drafts import save_draft, check_unresolved, forward_progress
+ from app.audit import record_audit
+ from app.deps import AuthContext, authenticated, get_db, require_role
+ from app.errors import ApiError
+@@ -319,35 +320,13 @@
+                                  **({'account_id': entry['account_id'], 'account_name': entry.get('account_name')} if per_sender else {}),
+                                  'error_code': entry['error'] if status in ('failed', 'blocked', 'skipped') else None,
+                                  'error_message': entry.get('message')})
+-            running = any(o['status'] == 'pending' for o in outcomes)
+-            failed = sum(1 for o in outcomes if o['status'] in ('failed', 'blocked'))
+-            if running:
+-                run_status = 'running'
+-            elif any(o['status'] == 'blocked' for o in outcomes):
+-                run_status = 'blocked'
+-            elif failed:
+-                run_status = 'completed_with_errors'
+-            elif any(o['status'] == 'stopped' for o in outcomes):
+-                run_status = 'stopped'
+-            elif not outcomes or any(o['status'] == 'not_started' for o in outcomes):
+-                run_status = 'not_started'
+-            elif all(o['status'] == 'skipped' for o in outcomes):
+-                run_status = 'skipped'
+-            else:
+-                run_status = 'completed'
+-            loop_batch = any((r.link_config or {}).get('forward_loop') for r in routes)
+-            loop_on = loop_batch and any(c.id == by_key[str(cluster_key)] and c.loop_active for c in clusters)
+-            if loop_batch and not loop_on:
+-                running, run_status = False, 'stopped'
+-            live[by_key[str(cluster_key)]].update({
+-                'run_status': run_status, 'running': running, 'batch_id': head['batch_id'],
+-                'loop_pass': max((r.link_config or {}).get('loop_pass', 1) for r in routes) if loop_batch else None,
+-                'run_started_at': head['created_at'], 'last_run_at': head['created_at'],
+-                'progress_unit': 'deliveries' if per_sender else 'groups',
+-                'total_count': len(outcomes),
+-                'completed_count': sum(1 for o in outcomes if o['status'] in ('done', 'failed', 'stopped', 'skipped')),
+-                'done_count': sum(1 for o in outcomes if o['status'] == 'done'),
+-                'error_count': failed, 'outcomes': outcomes[-OUTCOME_LIMIT:]})
++            is_loop = any((route.link_config or {}).get('forward_loop') for route in routes)
++            retired = is_loop and cluster_key not in active_loop_ids
++            progress = forward_progress(outcomes, retired=retired, sample_size=OUTCOME_LIMIT)
++            live[by_key[cluster_key]].update(progress, batch_id=head['batch_id'],
++                loop_pass=max((r.link_config or {}).get('loop_pass', 1) for r in routes) if is_loop else None,
++                run_started_at=head['created_at'], last_run_at=head['created_at'],
++                progress_unit='deliveries' if per_sender else 'groups')
+     # Loop clusters that are between passes explain themselves: waiting on a Telegram flood
+     # wait shows the deadline, a hard stop shows why the loop switched off.
+     loops = [c for c in clusters if getattr(c, 'loop_active', False) and c.cluster_type == 'message']
+@@ -420,16 +399,7 @@
+ @router.post('', status_code=201)
+ async def create(body: ClusterCreate, request: Request, auth: AuthContext = Depends(admin), db: AsyncSession = Depends(get_db, scope='function')):
+     data = await values(db, body)
+-    existing = await db.get(WorkCluster, body.request_id)
+-    if existing:
+-        if existing.created_by != auth.user.id or any(getattr(existing, k) != v for k, v in data.items()):
+-            raise ApiError(409, 'request_conflict', 'Yêu cầu này đã lưu với nội dung khác. Mở lại biểu mẫu để tiếp tục.')
+-        return await detail(db, existing)
+-    obj = WorkCluster(id=body.request_id, created_by=auth.user.id, **data)
+-    db.add(obj)
+-    await flush(db)
+-    await record_audit(db, request, 'work_cluster.create', actor=auth.user, target_type='work_cluster', target_id=str(obj.id),
+-                       details={'accounts': len(obj.account_ids), 'targets': len(obj.targets)})
++    obj = await save_draft(db, request, auth.user, body.request_id, data)
+     return await detail(db, obj)
+
+
+@@ -479,10 +449,11 @@
+         post = parse_post_link(obj.post_link)
+     batch = PostBatchInput(request_id=body.request_id, account_ids=obj.account_ids, post_link=post['url'],
+                            targets_text='\n'.join(obj.targets), delay_seconds=obj.delay_seconds, mode=obj.mode)
++    await check_unresolved(db, cid, post['url'])
+     result = await save_batch(batch, request, auth, db, cluster_context={
+         'work_cluster_id': str(cid), 'work_cluster_name': obj.name, 'work_cluster_revision': obj.revision,
+         'work_cluster_target_count': len(obj.targets), 'delay_max_seconds': obj.delay_max_seconds,
+-        'managed_targets_only': False})
++        'managed_targets_only': True})
+     await record_audit(db, request, 'work_cluster.run_created', actor=auth.user, target_type='work_cluster', target_id=str(cid),
+                        details={'batch_id': str(body.request_id), 'revision': obj.revision})
+     return result
+@@ -685,8 +656,7 @@
+ @router.post('/{cid}/start', status_code=201)
+ async def start_cluster(cid: uuid.UUID, request: Request, body: ClusterQuickRun | None = None,
+                         auth: AuthContext = Depends(admin), db: AsyncSession = Depends(get_db, scope='function')):
+-    """Run button on the card. Message clusters get one queued pass (plus the loop when enabled);
+-    forward clusters keep producing randomised passes until Stop."""
++    """Prepare one forward draft. Message runs use their own configuration."""
+     body = body or ClusterQuickRun()
+     obj = await require_cluster(db, cid, lock=True)
+     await require_review(db, obj)
+@@ -703,47 +673,10 @@
+         raise ApiError(422, 'post_link_required', 'Sửa cụm và lưu liên kết bài viết trước khi chạy.')
+     if body.revision is not None and body.revision != obj.revision:
+         raise ApiError(409, 'cluster_changed', 'Cụm đã thay đổi. Làm mới danh sách rồi chạy lại.')
+-    from app.services.forward_loops import loop_routes, try_advance_route
+-    # Retrying a lost response, including after Stop, must never restart a session.
+-    existing = await batch_routes(db, body.request_id) if body.request_id else []
+-    if existing:
+-        if any(r.created_by != auth.user.id or r.link_config.get('work_cluster_id') != str(cid)
+-               for r in existing):
+-            raise ApiError(409, 'request_conflict', 'Mã yêu cầu đã dùng cho cụm khác.')
+-    elif obj.loop_active:
+-        existing = await loop_routes(db, cid)
+-    if existing:
+-        live = await live_states(db, [obj])
+-        return {'kind': 'forward', 'batch_id': existing[0].link_config['batch_id'],
+-                'items': await _out(db, existing), 'started': [], 'failures': [],
+-                'cluster': summary(obj, live.get(obj.id))}
+-    batch_id = body.request_id or uuid.uuid4()
+-    batch = PostBatchInput(request_id=batch_id, account_ids=obj.account_ids, post_link=obj.post_link,
+-                           targets_text='\n'.join(obj.targets), delay_seconds=obj.delay_seconds, mode=obj.mode)
+-    result = await save_batch(batch, request, auth, db, cluster_context={
+-        'work_cluster_id': str(cid), 'work_cluster_name': obj.name, 'work_cluster_revision': obj.revision,
+-        'work_cluster_target_count': len(obj.targets), 'delay_max_seconds': obj.delay_max_seconds,
+-        'managed_targets_only': False, 'forward_loop': True, 'loop_enabled': True, 'loop_pass': 1,
+-        'target_strategy': 'per_sender_all'})
+-    obj.loop_active = True
+-    obj.loop_block_reason = None
+-    await db.flush()
+-    failures, started = [], []
+-    for row in result.get('items', []):
+-        route_id = row['id']
+-        changed, failure = await try_advance_route(db, route_id, request.app.state.settings, utcnow())
+-        if changed:
+-            started.append(str(route_id))
+-        if failure:
+-            failures.append({'route_id': str(route_id), 'account': row.get('account_name'),
+-                             'code': failure[0], 'error': failure[1]})
+-    await db.flush()
+-    live = await live_states(db, [obj])
+-    return {'kind': 'forward', 'batch_id': str(batch_id),
+-            'items': await _out(db, await batch_routes(db, batch_id)),
+-            'started': started, 'failures': failures,
+-            'cluster': summary(obj, live.get(obj.id))}
+-
++    if body.request_id is None:
++        raise ApiError(422, 'request_id_required', 'Thiếu mã yêu cầu chuẩn bị lượt.')
++    result = await new_run(cid, ClusterRun(request_id=body.request_id, revision=obj.revision), request, auth, db)
++    return {'kind': 'forward', 'prepared': True, **result}
+
+
+ async def _issue_post_verify(route, request, auth, db):
+--- a/apps/api/app/main.py
++++ b/apps/api/app/main.py
+@@ -86,10 +86,10 @@
+                     except Exception:
+                         logging.getLogger('tfcc.cluster_messages').exception('loop_continue_failed')
+                     try:
+-                        from app.services.forward_loops import continue_forward_loops
+-                        await continue_forward_loops(db, settings, now)
++                        from app.services.cluster_drafts import retire_forward_loops
++                        await retire_forward_loops(db, now)
+                     except Exception:
+-                        logging.getLogger('tfcc.forward_loops').exception('forward_loop_continue_failed')
++                        logging.getLogger('tfcc.forward_loops').exception('forward_loop_retirement_failed')
+                     await db.commit()
+             except Exception:
+                 logging.getLogger('tfcc.bulk').error('bulk_tick_failed')

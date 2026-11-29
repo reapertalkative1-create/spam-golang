@@ -123,6 +123,7 @@
 .cluster-live-row.failed .cluster-live-state{color:var(--bad);font-weight:650}
 .cluster-live-row.pending .cluster-live-state,.cluster-live-row.stopped .cluster-live-state{color:var(--muted)}
 .cluster-live-ref{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.cluster-live-row.failed .cluster-live-state,.cluster-live-row.blocked .cluster-live-state{white-space:normal;overflow-wrap:anywhere}
 .cluster-live-state{flex:none;max-width:52%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cluster-live-wait{margin:0}
 .cluster-loop-status{display:flex;align-items:center;gap:6px;margin-bottom:10px;font-size:11px}

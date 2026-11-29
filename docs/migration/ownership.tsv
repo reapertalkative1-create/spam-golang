@@ -127,5 +127,6 @@ PUT	/api/settings/telegram-api	Go
 PUT	/api/work-clusters/{cid}/message	Python
 PUT	/api/worker/v1/accounts/{account_id}/session	Python
 WS	/api/ws/events	Go
+GET	/api/work-clusters/{id}/batches/{batch}/errors	Go (new)
 GET	/api/work-clusters/{id}/target-review	Go (new)
 PUT	/api/work-clusters/{id}/target-review	Go (new)
