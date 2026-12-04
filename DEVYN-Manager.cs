@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.Net;
@@ -159,7 +160,14 @@ namespace DevynManager {
             new string[]{"Trạng thái","Lần thử","Tối đa","Lỗi gần nhất","Ngày tạo"}
         };
         private int page=1,total=0; private bool busy, closing, ready, updating;
-        public Window() {
+        private static void OpenInBrowser(string address) {
+            var start = new ProcessStartInfo(address) { UseShellExecute = true };
+            var browser = Process.Start(start);
+            if (browser != null) browser.Dispose();
+        }
+
+        public Window() : this(OpenInBrowser) {}
+        internal Window(Action<string> openInBrowser) {
             Text="DEVYN · Quản lý";Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.Font;
             Size=new Size(900,540);MinimumSize=new Size(680,400);StartPosition=FormStartPosition.CenterScreen;
             var layout=new TableLayoutPanel { Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(12) };
@@ -167,7 +175,12 @@ namespace DevynManager {
             Controls.Add(layout);
             var top=new FlowLayoutPanel {AutoSize=true,Dock=DockStyle.Fill,WrapContents=true};
             view.Items.AddRange(new object[]{"Tài khoản","Cụm làm việc","Hàng đợi tác vụ"});view.SelectedIndex=0;
-            top.Controls.Add(view);top.Controls.Add(refresh);top.Controls.Add(draft);
+            var accountsPage = DevynManager.Controls.Button("Mở trang Tài khoản Telegram");
+            accountsPage.Click += delegate {
+                try { openInBrowser("http://localhost:8788/accounts"); }
+                catch (Exception error) { DevynManager.Controls.Warn(this, error); }
+            };
+            top.Controls.Add(view);top.Controls.Add(refresh);top.Controls.Add(draft);top.Controls.Add(accountsPage);
             layout.Controls.Add(top,0,0);layout.Controls.Add(grid,0,1);
             var nav=new FlowLayoutPanel {AutoSize=true,Dock=DockStyle.Fill};nav.Controls.Add(back);nav.Controls.Add(next);nav.Controls.Add(info);layout.Controls.Add(nav,0,2);
             Shown+=async delegate { if(await SignIn()) {ready=true;await Reload();} else Close(); };
